@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ASTM E-1300 Batch Glass Checker</title>
+<style>
+  :root { --bg: #f6f8fa; --card: #ffffff; --border: #d0d7de; --text: #1f2328; --accent: #0969da; --pass: #1a7f37; --fail: #cf222e; }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); }
+  .container { max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  p.sub { margin: 0 0 20px; color: #57606a; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #57606a; }
+  input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+  textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; height: 150px; resize: vertical; }
+  .btn-row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+  button { padding: 8px 16px; border: none; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; }
+  button.secondary { background: #eaeef2; color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 8px 6px; text-align: right; }
+  th { background: #f6f8fa; font-weight: 600; text-align: right; white-space: nowrap; }
+  th.left, td.left { text-align: left; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; }
+  .pass { background: #dafbe1; color: var(--pass); }
+  .fail { background: #ffebe9; color: var(--fail); }
+  .summary { display: flex; gap: 18px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .hint { font-size: 12px; color: #57606a; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>ASTM E-1300-00 Batch Glass Checker</h1>
+  <p class="sub">Four-sided simply supported glass &bull; Appendix X2 nonlinear deflection &bull; Paste rows directly from Excel or PDF quotations</p>
+
+  <div class="card">
+    <div class="grid">
+      <div>
+        <label>Design Wind Load q (kPa)</label>
+        <input id="qLoad" type="number" step="0.01" value="1.5" />
+      </div>
+      <div>
+        <label>Default Config</label>
+        <select id="cfg">
+          <option value="SGU" selected>SGU (Monolithic)</option>
+          <option value="DGU">DGU (IG Unit)</option>
+        </select>
+      </div>
+      <div>
+        <label>Default t1 (mm)</label>
+        <input id="t1" type="number" step="0.1" value="6" />
+      </div>
+      <div>
+        <label>Default t2 (mm, DGU)</label>
+        <input id="t2" type="number" step="0.1" value="6" />
+      </div>
+      <div>
+        <label>Glass Type (AN/HS/FT)</label>
+        <select id="gType">
+          <option value="AN">AN (Annealed)</option>
+          <option value="HS">HS (Heat-Strengthened)</option>
+          <option value="FT" selected>FT (Fully Tempered)</option>
+        </select>
+      </div>
+      <div>
+        <label>Allow Deflection L/</label>
+        <input id="allowL" type="number" step="1" value="60" />
+      </div>
+      <div>
+        <label>Max Cap (mm, optional)</label>
+        <input id="maxCap" type="number" step="0.5" placeholder="e.g. 19" />
+      </div>
+      <div>
+        <label>Default NFL (kPa, optional)</label>
+        <input id="defaultNfl" type="number" step="0.01" placeholder="from chart" />
+      </div>
+    </div>
+
+    <label>Paste Glass Schedule Rows (format: Ref, Width_mm, Height_mm, Qty, [optional: t1, type, NFL])</label>
+    <textarea id="rawInput">SW1	656	1321	2
+SD1	906	2121	2
+SW1 uPVC Vogue	636	1310	2
+SW2 uPVC Pro	636	1310	2
+SD1 plus top fix	949	535	2</textarea>
+    <div class="hint">Tip: You can separate columns with tabs (direct Excel paste), commas, or spaces. Add optional columns for thickness (mm), glass type (AN/HS/FT), and NFL (kPa) to mix multiple specs in one run.</div>
+
+    <div class="btn-row">
+      <button class="primary" onclick="runCheck()">Run Batch Check</button>
+      <button class="secondary" onclick="exportCSV()">Export Results CSV</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="summary" id="summary"></div>
+    <div style="overflow-x:auto;">
+      <table id="resultTable">
+        <thead>
+          <tr>
+            <th class="left">#</th>
+            <th class="left">Design Ref</th>
+            <th>W × H (mm)</th>
+            <th>b × a (mm)</th>
+            <th>AR</th>
+            <th>Area (m²)</th>
+            <th>Qty</th>
+            <th>Spec</th>
+            <th>t' (mm)</th>
+            <th>LR (kPa)</th>
+            <th>Defl. (mm)</th>
+            <th>Allow (mm)</th>
+            <th class="left">Verdict</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ASTM E-1300 Table 4 minimum thicknesses (mm)
+const T_MIN = { 2.5: 2.16, 2.7: 2.59, 3: 2.92, 4: 3.78, 5: 4.57, 6: 5.56, 8: 7.42, 10: 9.02, 12: 11.91, 16: 15.09, 19: 18.26, 22: 21.44 };
+const GTF_SGU = { AN: 1.0, HS: 2.0, FT: 4.0 };
+const E_MOD = 71.7e6; // kPa
+let lastRows = [];
+
+function getTMin(tNom) {
+  return T_MIN[tNom] ?? (tNom * 0.92);
+}
+
+function calcDeflection(a, b, qLite, tPrime) {
+  const AR = a / b;
+  const r0 = 0.553 - 3.83 * AR + 1.11 * AR**2 - 0.0969 * AR**3;
+  const r1 = -2.29 + 5.83 * AR - 2.17 * AR**2 + 0.2067 * AR**3;
+  const r2 = 1.485 - 1.908 * AR + 0.815 * AR**2 - 0.0822 * AR**3;
+  const qStar = (qLite * (a * b)**2) / (E_MOD * tPrime**4);
+  if (qStar <= 1.01) return 0;
+  const x = Math.log(Math.log(qStar));
+  return tPrime * Math.exp(r0 + r1 * x + r2 * x**2);
+}
+
+function runCheck() {
+  const q = parseFloat(document.getElementById('qLoad').value) || 1.5;
+  const cfg = document.getElementById('cfg').value;
+  const defT1 = parseFloat(document.getElementById('t1').value) || 6;
+  const defT2 = parseFloat(document.getElementById('t2').value) || 6;
+  const defType = document.getElementById('gType').value;
+  const allowL = parseFloat(document.getElementById('allowL').value) || 60;
+  const maxCapRaw = document.getElementById('maxCap').value.trim();
+  const maxCap = maxCapRaw ? parseFloat(maxCapRaw) : Infinity;
+  const defNflRaw = document.getElementById('defaultNfl').value.trim();
+  const defNfl = defNflRaw ? parseFloat(defNflRaw) : null;
+
+  const lines = document.getElementById('rawInput').value.split('\n').map(l => l.trim()).filter(Boolean);
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = '';
+  lastRows = [];
+  let passCount = 0, failCount = 0;
+
+  lines.forEach((line, idx) => {
+    const parts = line.includes('\t') ? line.split('\t') : (line.includes(',') ? line.split(',') : line.split(/\s+/));
+    const ref = (parts[0] || `Item ${idx+1}`).trim();
+    const w = parseFloat(parts[1]);
+    const h = parseFloat(parts[2]);
+    if (isNaN(w) || isNaN(h)) return;
+    const qty = parseInt(parts[3], 10) || 1;
+    const t1 = parseFloat(parts[4]) || defT1;
+    const gType = (parts[5] || defType).trim().toUpperCase();
+    const nfl = (parts[6] !== undefined && parts[6].trim() !== '') ? parseFloat(parts[6]) : defNfl;
+
+    const b = Math.min(w, h), a = Math.max(w, h);
+    const AR = a / b;
+    const area = (a * b) / 1e6;
+    const tPrime = getTMin(t1);
+    const LS = (cfg === 'SGU') ? 1.0 : ((t1**3 + defT2**3) / t1**3);
+    const qLite = q / LS;
+    const defl = calcDeflection(a, b, qLite, tPrime);
+    const allow = Math.min(b / allowL, maxCap);
+
+    const gtf = GTF_SGU[gType] ?? 4.0;
+    const lr = (nfl !== null && !isNaN(nfl)) ? (nfl * LS * gtf) : null;
+    const strengthPass = (lr === null) ? true : (lr >= q);
+    const deflPass = defl <= allow;
+    const overallPass = strengthPass && deflPass;
+    overallPass ? passCount++ : failCount++;
+
+    const verdictText = overallPass ? 'PASS' : (!strengthPass && !deflPass ? 'FAIL (Str+Defl)' : (!strengthPass ? 'FAIL (Str)' : 'FAIL (Defl)'));
+    const rowObj = { idx: idx+1, ref, wh: `${w} × ${h}`, ba: `${b} × ${a}`, ar: AR.toFixed(2), area: area.toFixed(3), qty, spec: `${cfg} ${t1}mm ${gType}`, tPrime: tPrime.toFixed(2), lr: lr !== null ? lr.toFixed(2) : '—', defl: defl.toFixed(2), allow: allow.toFixed(2), verdict: verdictText };
+    lastRows.push(rowObj);
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="left">${rowObj.idx}</td>
+      <td class="left">${rowObj.ref}</td>
+      <td>${rowObj.wh}</td>
+      <td>${rowObj.ba}</td>
+      <td>${rowObj.ar}</td>
+      <td>${rowObj.area}</td>
+      <td>${rowObj.qty}</td>
+      <td>${rowObj.spec}</td>
+      <td>${rowObj.tPrime}</td>
+      <td>${rowObj.lr}</td>
+      <td><b>${rowObj.defl}</b></td>
+      <td>${rowObj.allow}</td>
+      <td class="left"><span class="badge ${overallPass ? 'pass' : 'fail'}">${rowObj.verdict}</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('summary').innerHTML = `
+    <span>Total Panels Checked: ${lastRows.length}</span>
+    <span style="color:var(--pass)">PASS: ${passCount}</span>
+    <span style="color:var(--fail)">FAIL: ${failCount}</span>
+  `;
+}
+
+function exportCSV() {
+  if (!lastRows.length) return;
+  const headers = ['#','Design Ref','W x H (mm)','b x a (mm)','AR','Area (m2)','Qty','Spec','t_min (mm)','LR (kPa)','Deflection (mm)','Allow (mm)','Verdict'];
+  const csv = [headers.join(','), ...lastRows.map(r => [r.idx, `"${r.ref}"`, r.wh, r.ba, r.ar, r.area, r.qty, `"${r.spec}"`, r.tPrime, r.lr, r.defl, r.allow, `"${r.verdict}"`].join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'ASTM_E1300_Glass_Check_Results.csv';
+  a.click();
+}
+
+runCheck();
+</script>
+</body>
+</html>
